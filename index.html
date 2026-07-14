@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AGC Agente de Flujo</title>
+<style>
+  :root {
+    --azul:       #0ea5e9;
+    --azul-osc:   #0284c7;
+    --indigo:     #6366f1;
+    --fondo:      #eef2f7;
+    --panel:      #ffffff;
+    --borde:      #dbe3ee;
+    --texto:      #0f172a;
+    --suave:      #64748b;
+    --lienzo:     #f8fafc;
+    --t-entrada:  #0ea5e9;
+    --t-clasificar:#8b5cf6;
+    --t-agente:   #f59e0b;
+    --t-salida:   #10b981;
+    --consola:    #0f172a;
+    --sombra:     0 10px 30px rgba(15, 23, 42, 0.10);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: linear-gradient(160deg, #e5edf9 0%, #eef2f7 60%);
+    color: var(--texto);
+    display: flex;
+    justify-content: center;
+    padding: 16px;
+  }
+  .app { width: 100%; max-width: 1000px; display: flex; flex-direction: column; gap: 14px; }
+
+  /* Cabecera */
+  .header {
+    background: linear-gradient(135deg, var(--azul) 0%, var(--indigo) 100%);
+    color: #fff;
+    padding: 16px 22px;
+    border-radius: 16px;
+    box-shadow: var(--sombra);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .header__txt h1 { margin: 0 0 3px; font-size: 20px; }
+  .header__txt p  { margin: 0; font-size: 13px; opacity: 0.92; }
+  .btn {
+    padding: 12px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(255,255,255,0.18);
+    border: 1.5px solid rgba(255,255,255,0.55);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.05s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.30); }
+  .btn:active { transform: scale(0.98); }
+
+  /* Cuerpo: lienzo + panel de propiedades */
+  .cuerpo { display: grid; grid-template-columns: 1fr 320px; gap: 14px; align-items: start; }
+  @media (max-width: 780px) { .cuerpo { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--borde);
+    border-radius: 16px;
+    box-shadow: var(--sombra);
+    padding: 16px 18px;
+  }
+  .card__title { margin: 0 0 14px; font-size: 15px; font-weight: 700; }
+
+  /* Cabecera del lienzo con el botón Añadir */
+  .lienzo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    gap: 10px;
+  }
+  .btn-add {
+    padding: 9px 16px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--indigo);
+    border: none;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.05s;
+  }
+  .btn-add:hover { background: #4f46e5; }
+  .btn-add:active { transform: scale(0.97); }
+  .lienzo-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-add--sec { background: #475569; }
+  .btn-add--sec:hover { background: #334155; }
+
+  /* Botón eliminar dentro de cada nodo */
+  .nodo { position: relative; }
+  .nodo__del {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 22px;
+    height: 22px;
+    line-height: 20px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: #b91c1c;
+    background: #fee2e2;
+    border: 1px solid #fecaca;
+    border-radius: 6px;
+    cursor: pointer;
+    padding: 0;
+  }
+  .nodo__del:hover { background: #fecaca; }
+  .nodo__del[disabled] { opacity: 0.35; cursor: not-allowed; }
+
+  /* Lienzo de nodos: en una fila, centrados */
+  .nodos-container {
+    background: var(--lienzo);
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+  .nodo {
+    flex: 1 1 150px;      /* base compacta para caber 4 en una fila */
+    min-width: 0;
+    max-width: 250px;
+    background: #fff;
+    border: 2px solid var(--borde);
+    border-left-width: 6px;
+    border-radius: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: box-shadow 0.15s, transform 0.05s, border-color 0.15s;
+  }
+  .nodo:hover { box-shadow: 0 6px 16px rgba(15,23,42,0.12); transform: translateY(-1px); }
+  .nodo.sel { border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(99,102,241,0.20); }
+  .nodo__tipo {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .nodo__nombre { font-size: 15px; font-weight: 700; margin-bottom: 3px; }
+  .nodo__desc { font-size: 12.5px; color: var(--suave); }
+  .tipo-entrada    { background: var(--t-entrada); }
+  .tipo-clasificar { background: var(--t-clasificar); }
+  .tipo-agente     { background: var(--t-agente); }
+  .tipo-salida     { background: var(--t-salida); }
+  .b-entrada    { border-left-color: var(--t-entrada); }
+  .b-clasificar { border-left-color: var(--t-clasificar); }
+  .b-agente     { border-left-color: var(--t-agente); }
+  .b-salida     { border-left-color: var(--t-salida); }
+
+  /* Conector entre nodos: línea corta con punta */
+  .conector {
+    flex: 0 0 auto;
+    align-self: center;
+    width: 14px;
+    height: 3px;
+    background: #94a3b8;
+    border-radius: 2px;
+    position: relative;
+  }
+  .conector::after {
+    content: '';
+    position: absolute;
+    right: -1px; top: 50%;
+    transform: translateY(-50%);
+    border-left: 7px solid #94a3b8;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+  }
+  @media (max-width: 620px) { .conector { display: none; } }
+
+  /* Panel de propiedades */
+  .props__vacio { color: var(--suave); font-style: italic; font-size: 13.5px; }
+  .prop { margin-bottom: 12px; }
+  .prop__label { font-size: 12px; font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: 0.3px; }
+  .prop__valor { font-size: 14px; margin-top: 2px; word-break: break-word; }
+  .prop__badge { display: inline-block; color: #fff; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+  .prop__config {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    margin-top: 4px;
+  }
+
+  /* Consola de ejecución */
+  .consola {
+    background: var(--consola);
+    color: #e2e8f0;
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    min-height: 90px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .consola__vacio { color: #64748b; font-style: italic; }
+  .log-linea { padding: 2px 0; }
+  .log-paso { color: #38bdf8; font-weight: 700; }
+  .log-ctx  { color: #a5b4fc; }
+  .log-agente { color: #fcd34d; }
+  .log-ok   { color: #4ade80; font-weight: 700; }
+
+  /* Editor de propiedades del nodo Agente */
+  .prop-input, .prop-textarea {
+    width: 100%;
+    margin-top: 4px;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--texto);
+    background: #f8fafc;
+    border: 1.5px solid var(--borde);
+    border-radius: 8px;
+    outline: none;
+  }
+  .prop-textarea { resize: vertical; min-height: 56px; }
+  .prop-input:focus, .prop-textarea:focus { border-color: var(--indigo); background: #fff; }
+  .prop-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 8px;
+    margin-top: 4px;
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .prop-check input { margin-top: 3px; }
+  .prop-check .h-nombre { font-weight: 700; }
+  .prop-check .h-desc { color: var(--suave); font-size: 12px; }
+  .footer { text-align: center; font-size: 12px; color: var(--suave); }
+</style>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="header__txt">
+        <h1>🔀 AGC Agente de Flujo</h1>
+        <p>Orquestador de flujos de agente — iteración 5 (exportar/importar flujo JSON)</p>
+      </div>
+      <button class="btn" id="btn-ejecutar" type="button">▶ Ejecutar flujo</button>
+    </header>
+
+    <!-- Lienzo del flujo: fila completa para que quepan los nodos -->
+    <section class="card">
+      <div class="lienzo-head">
+        <h2 class="card__title" style="margin:0;">🧩 Flujo de trabajo</h2>
+        <div class="lienzo-acciones">
+          <button class="btn-add" id="btn-add" type="button">➕ Añadir nodo</button>
+          <button class="btn-add btn-add--sec" id="btn-export" type="button">⬇ Exportar</button>
+          <button class="btn-add btn-add--sec" id="btn-import" type="button">⬆ Importar</button>
+          <input type="file" id="file-import" accept="application/json,.json" hidden />
+        </div>
+      </div>
+      <div class="nodos-container" id="lienzo"></div>
+    </section>
+
+    <div class="cuerpo">
+      <!-- Consola de ejecución -->
+      <section class="card">
+        <h2 class="card__title">🖥️ Consola de ejecución</h2>
+        <div class="consola" id="consola" aria-live="polite">
+          <span class="consola__vacio">Pulsa «Ejecutar flujo» para recorrer los nodos en orden.</span>
+        </div>
+      </section>
+
+      <!-- Panel de propiedades -->
+      <aside class="card">
+        <h2 class="card__title">⚙️ Propiedades del nodo</h2>
+        <div id="props">
+          <p class="props__vacio">Haz clic en un nodo para ver sus atributos (tipo, nombre y configuración).</p>
+        </div>
+      </aside>
+    </div>
+
+    <div class="footer">
+      Web autocontenida (sin CDNs). El flujo se define en JSON y pasa un contexto (memoria) entre nodos.
+    </div>
+  </main>
+
+<script>
+/* =========================================================================
+   AGC Agente de Flujo — iteración 3
+   Flujo de nodos con memoria (contexto), tool-use y un nodo Agente (ReAct).
+   JavaScript puro, sin librerías ni CDNs. Solo comillas simples en el código.
+   ========================================================================= */
+
+/* ---------- Herramientas disponibles (tool-use) ----------
+   Cada herramienta declara nombre, descripcion, parametros (schema simple) y
+   su funcion implementada. El nodo Agente puede invocarlas. */
+const herramientas = {
+  buscarSaldo: {
+    nombre: 'buscarSaldo',
+    descripcion: 'Consulta el saldo actual de un cliente por su ID.',
+    parametros: { clienteId: 'string' },
+    fn: function (clienteId) {
+      // Saldo ficticio determinista a partir del ID (sin aleatoriedad).
+      const id = String(clienteId || '0');
+      const suma = id.split('').reduce((a, c) => a + (c.charCodeAt(0) % 9), 0);
+      const saldo = 500 + suma * 10;
+      return { clienteId: id, saldo: saldo, moneda: 'USD' };
+    }
+  },
+  horarioAtencion: {
+    nombre: 'horarioAtencion',
+    descripcion: 'Devuelve el horario de atención al cliente.',
+    parametros: {},
+    fn: function () {
+      return { horario: 'Lunes a viernes de 9:00 a 18:00' };
+    }
+  }
+};
+
+/* ---------- Flujo por defecto (JSON) ---------- */
+// Se devuelve una copia nueva cada vez para no compartir referencias.
+function flujoPorDefecto() {
+  return {
+    nombre: 'Atención de mensaje entrante',
+    nodos: [
+      {
+        id: 'n1',
+        tipo: 'entrada',
+        nombre: 'Recibir mensaje',
+        descripcion: 'Punto de entrada del flujo: recibe el mensaje del cliente.',
+        config: { canal: 'telegram', campo: 'mensaje',
+                  mensaje: 'Hola, soy el cliente 123 y quiero consultar mi saldo' }
+      },
+      {
+        id: 'n2',
+        tipo: 'clasificar',
+        nombre: 'Clasificar intención',
+        descripcion: 'Determina si el mensaje es de soporte, ventas o general.',
+        config: { categorias: ['soporte', 'ventas', 'general'], metodo: 'palabras_clave' }
+      },
+      {
+        id: 'n3',
+        tipo: 'agente',
+        nombre: 'Agente con herramientas',
+        descripcion: 'Razona (ReAct) y usa herramientas para resolver la consulta.',
+        config: {
+          systemPrompt: 'Eres un asistente útil. Responde usando las herramientas disponibles.',
+          herramientas: ['buscarSaldo'],
+          consulta: ''
+        }
+      },
+      {
+        id: 'n4',
+        tipo: 'salida',
+        nombre: 'Enviar respuesta',
+        descripcion: 'Devuelve una respuesta al canal de origen.',
+        config: { destino: 'canal_origen', formato: 'texto' }
+      }
+    ]
+  };
+}
+
+const CLAVE_FLUJO = 'agc_flujo_guardado';
+
+// Carga el flujo desde localStorage; si no hay o falla, usa el flujo por defecto.
+function cargarFlujo() {
+  try {
+    const guardado = localStorage.getItem(CLAVE_FLUJO);
+    if (guardado) {
+      const obj = JSON.parse(guardado);
+      if (obj && Array.isArray(obj.nodos) && obj.nodos.length) return obj;
+    }
+  } catch (e) { /* localStorage puede no estar disponible */ }
+  return flujoPorDefecto();
+}
+
+let FLUJO = cargarFlujo();
+
+/* ---------- Referencias del DOM ---------- */
+const $lienzo   = document.getElementById('lienzo');
+const $props    = document.getElementById('props');
+const $consola  = document.getElementById('consola');
+const $ejecutar = document.getElementById('btn-ejecutar');
+const $add      = document.getElementById('btn-add');
+const $export   = document.getElementById('btn-export');
+const $import   = document.getElementById('btn-import');
+const $file     = document.getElementById('file-import');
+
+const ETIQUETA_TIPO = { entrada: 'Entrada', clasificar: 'Clasificar', agente: 'Agente', salida: 'Salida' };
+
+let seleccionado = null;
+
+/* ---------- Persistencia en localStorage (con debounce de 500 ms) ---------- */
+let _guardarTimer = null;
+function guardarFlujo() {
+  if (_guardarTimer) clearTimeout(_guardarTimer);
+  _guardarTimer = setTimeout(() => {
+    try { localStorage.setItem(CLAVE_FLUJO, JSON.stringify(FLUJO)); } catch (e) {}
+  }, 500);
+}
+
+// Reindexa los ids de los nodos a n1, n2, n3... según su posición.
+function reindexarNodos() {
+  FLUJO.nodos.forEach((nodo, i) => { nodo.id = 'n' + (i + 1); });
+}
+
+// Añade un nuevo nodo de tipo Entrada al final del flujo.
+function anadirNodo() {
+  const nuevo = {
+    id: 'n' + (FLUJO.nodos.length + 1),
+    tipo: 'entrada',
+    nombre: 'Entrada ' + (FLUJO.nodos.length + 1),
+    descripcion: '',
+    config: { mensaje: '' }
+  };
+  FLUJO.nodos.push(nuevo);
+  reindexarNodos();
+  renderNodos();
+  seleccionarNodo(nuevo.id);
+  guardarFlujo();
+}
+
+// Elimina un nodo por id (no permite quedarse sin nodos).
+function eliminarNodo(id) {
+  if (FLUJO.nodos.length <= 1) return;
+  const idx = FLUJO.nodos.findIndex(n => n.id === id);
+  if (idx === -1) return;
+  FLUJO.nodos.splice(idx, 1);
+  reindexarNodos();
+  renderNodos();
+  // Reselecciona un nodo válido.
+  const nuevoSel = FLUJO.nodos[Math.min(idx, FLUJO.nodos.length - 1)];
+  seleccionarNodo(nuevoSel.id);
+  guardarFlujo();
+}
+
+/* ---------- Exportar el flujo actual como archivo JSON ---------- */
+function exportarFlujo() {
+  const contenido = JSON.stringify(FLUJO, null, 2);
+  const blob = new Blob([contenido], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'flujo-agente.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/* ---------- Validar la estructura de un flujo importado ---------- */
+// Devuelve { ok, error }. Exige nodos: array no vacío con tipo y nombre válidos.
+function validarFlujo(obj) {
+  const tiposValidos = ['entrada', 'clasificar', 'agente', 'salida'];
+  if (!obj || typeof obj !== 'object') return { ok: false, error: 'el archivo no es un objeto JSON' };
+  if (!Array.isArray(obj.nodos) || obj.nodos.length === 0) return { ok: false, error: 'falta el arreglo "nodos" o está vacío' };
+  for (let i = 0; i < obj.nodos.length; i++) {
+    const n = obj.nodos[i];
+    if (!n || typeof n !== 'object') return { ok: false, error: 'el nodo ' + (i + 1) + ' no es válido' };
+    if (!tiposValidos.includes(n.tipo)) return { ok: false, error: 'el nodo ' + (i + 1) + ' tiene un tipo no válido: ' + n.tipo };
+    if (typeof n.nombre !== 'string' || !n.nombre) return { ok: false, error: 'el nodo ' + (i + 1) + ' no tiene nombre' };
+  }
+  return { ok: true };
+}
+
+/* ---------- Aplica un flujo importado ya parseado (valida y reemplaza) ---------- */
+// Devuelve true si se aplicó, false si no. `avisar` controla los alert().
+function aplicarFlujoImportado(obj, avisar) {
+  const v = validarFlujo(obj);
+  if (!v.ok) { if (avisar) alert('Flujo no válido: ' + v.error); return false; }
+
+  // Normaliza: asegura descripcion y config.
+  obj.nodos.forEach(n => {
+    if (typeof n.descripcion !== 'string') n.descripcion = '';
+    if (!n.config || typeof n.config !== 'object') n.config = {};
+  });
+  if (typeof obj.nombre !== 'string') obj.nombre = 'Flujo importado';
+
+  FLUJO = obj;
+  reindexarNodos();               // reindexa los IDs
+  renderNodos();
+  seleccionarNodo(FLUJO.nodos[0].id); // selecciona el primer nodo
+  guardarFlujo();
+  if (avisar) alert('Flujo importado correctamente (' + FLUJO.nodos.length + ' nodos).');
+  return true;
+}
+
+/* ---------- Importar un flujo desde un archivo JSON ---------- */
+function importarFlujoDesdeArchivo(archivo) {
+  const lector = new FileReader();
+  lector.onload = function () {
+    let obj;
+    try { obj = JSON.parse(lector.result); }
+    catch (e) { alert('El archivo no es un JSON válido: ' + e.message); return; }
+    aplicarFlujoImportado(obj, true);
+  };
+  lector.readAsText(archivo);
+}
+
+/* ---------- Pinta los nodos como tarjetas en el lienzo ---------- */
+function renderNodos() {
+  $lienzo.textContent = '';
+  FLUJO.nodos.forEach((nodo, i) => {
+    const card = document.createElement('div');
+    card.className = 'nodo b-' + nodo.tipo;
+    card.dataset.id = nodo.id;
+
+    const tipo = document.createElement('span');
+    tipo.className = 'nodo__tipo tipo-' + nodo.tipo;
+    tipo.textContent = ETIQUETA_TIPO[nodo.tipo] || nodo.tipo;
+    card.appendChild(tipo);
+
+    const nombre = document.createElement('div');
+    nombre.className = 'nodo__nombre';
+    nombre.textContent = nodo.nombre;
+    card.appendChild(nombre);
+
+    const desc = document.createElement('div');
+    desc.className = 'nodo__desc';
+    desc.textContent = nodo.descripcion;
+    card.appendChild(desc);
+
+    // Botón eliminar (deshabilitado si es el único nodo).
+    const del = document.createElement('button');
+    del.className = 'nodo__del';
+    del.type = 'button';
+    del.textContent = '✕';
+    del.title = 'Eliminar nodo';
+    del.setAttribute('aria-label', 'Eliminar nodo');
+    if (FLUJO.nodos.length <= 1) del.disabled = true;
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();      // no seleccionar al eliminar
+      eliminarNodo(nodo.id);
+    });
+    card.appendChild(del);
+
+    card.addEventListener('click', () => seleccionarNodo(nodo.id));
+    $lienzo.appendChild(card);
+
+    // Conector entre nodos (línea CSS, no después del último).
+    if (i < FLUJO.nodos.length - 1) {
+      const con = document.createElement('span');
+      con.className = 'conector';
+      con.setAttribute('aria-hidden', 'true');
+      $lienzo.appendChild(con);
+    }
+  });
+}
+
+/* ---------- Muestra las propiedades del nodo seleccionado ---------- */
+function seleccionarNodo(id) {
+  seleccionado = id;
+  document.querySelectorAll('.nodo').forEach(el => {
+    el.classList.toggle('sel', el.dataset.id === id);
+  });
+
+  const nodo = FLUJO.nodos.find(n => n.id === id);
+  if (!nodo) return;
+
+  $props.textContent = '';
+
+  const filas = [
+    { label: 'Tipo', tipo: 'badge', valor: ETIQUETA_TIPO[nodo.tipo] || nodo.tipo, clase: 'tipo-' + nodo.tipo },
+    { label: 'Nombre', valor: nodo.nombre },
+    { label: 'Descripción', valor: nodo.descripcion }
+  ];
+  filas.forEach(f => {
+    const cont = document.createElement('div');
+    cont.className = 'prop';
+    const lab = document.createElement('div');
+    lab.className = 'prop__label';
+    lab.textContent = f.label;
+    cont.appendChild(lab);
+    if (f.tipo === 'badge') {
+      const b = document.createElement('span');
+      b.className = 'prop__badge ' + f.clase;
+      b.textContent = f.valor;
+      const wrap = document.createElement('div');
+      wrap.className = 'prop__valor';
+      wrap.appendChild(b);
+      cont.appendChild(wrap);
+    } else {
+      const v = document.createElement('div');
+      v.className = 'prop__valor';
+      v.textContent = f.valor;
+      cont.appendChild(v);
+    }
+    $props.appendChild(cont);
+  });
+
+  // Configuración: editor para el nodo Agente, o JSON legible para el resto.
+  if (nodo.tipo === 'agente') {
+    renderEditorAgente(nodo);
+  } else {
+    const cont = document.createElement('div');
+    cont.className = 'prop';
+    const lab = document.createElement('div');
+    lab.className = 'prop__label';
+    lab.textContent = 'Configuración';
+    cont.appendChild(lab);
+    const pre = document.createElement('div');
+    pre.className = 'prop__config';
+    pre.textContent = JSON.stringify(nodo.config, null, 2);
+    cont.appendChild(pre);
+    $props.appendChild(cont);
+  }
+}
+
+/* ---------- Editor de propiedades del nodo Agente ---------- */
+function renderEditorAgente(nodo) {
+  const cfg = nodo.config;
+
+  // Etiqueta reutilizable.
+  function bloque(labelTxt) {
+    const cont = document.createElement('div');
+    cont.className = 'prop';
+    const lab = document.createElement('div');
+    lab.className = 'prop__label';
+    lab.textContent = labelTxt;
+    cont.appendChild(lab);
+    return cont;
+  }
+
+  // 1) System prompt (editable).
+  const bp = bloque('System prompt');
+  const ta = document.createElement('textarea');
+  ta.className = 'prop-textarea';
+  ta.value = cfg.systemPrompt || '';
+  ta.addEventListener('input', () => { cfg.systemPrompt = ta.value; guardarFlujo(); });
+  bp.appendChild(ta);
+  $props.appendChild(bp);
+
+  // 2) Herramientas disponibles (checkboxes desde el objeto global).
+  const bh = bloque('Herramientas disponibles');
+  Object.keys(herramientas).forEach(nombre => {
+    const h = herramientas[nombre];
+    const label = document.createElement('label');
+    label.className = 'prop-check';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.checked = (cfg.herramientas || []).indexOf(nombre) !== -1;
+    chk.addEventListener('change', () => {
+      const set = new Set(cfg.herramientas || []);
+      if (chk.checked) set.add(nombre); else set.delete(nombre);
+      cfg.herramientas = Array.from(set);
+      guardarFlujo();
+    });
+    const txt = document.createElement('span');
+    const n = document.createElement('span');
+    n.className = 'h-nombre';
+    n.textContent = h.nombre;
+    const d = document.createElement('span');
+    d.className = 'h-desc';
+    d.textContent = ' — ' + h.descripcion;
+    txt.appendChild(n);
+    txt.appendChild(d);
+    label.appendChild(chk);
+    label.appendChild(txt);
+    bh.appendChild(label);
+  });
+  $props.appendChild(bh);
+
+  // 3) Consulta del usuario (opcional; si se deja vacía se toma del contexto/entrada).
+  const bc = bloque('Consulta del usuario (opcional)');
+  const inp = document.createElement('textarea');
+  inp.className = 'prop-textarea';
+  inp.placeholder = 'Si se deja vacío, se usa el mensaje del nodo de entrada.';
+  inp.value = cfg.consulta || '';
+  inp.addEventListener('input', () => { cfg.consulta = inp.value; guardarFlujo(); });
+  bc.appendChild(inp);
+  $props.appendChild(bc);
+}
+
+/* ---------- Lógica de cada nodo: recibe (nodo, contexto) y devuelve salida ---------- */
+// El contexto es la MEMORIA del flujo: acumula las salidas de nodos anteriores.
+function ejecutarNodo(nodo, contexto) {
+  if (nodo.tipo === 'entrada') {
+    // Simula la recepción de un mensaje entrante por el canal configurado.
+    // Usa el mensaje del contexto, luego el del propio nodo, y por último uno por defecto.
+    const mensaje = contexto.mensaje || nodo.config.mensaje ||
+                    'Hola, soy un cliente frecuente y necesito ayuda con mi pedido';
+    return { mensaje: mensaje, canal: nodo.config.canal };
+  }
+  if (nodo.tipo === 'clasificar') {
+    // Clasificación simulada: devuelve una etiqueta que queda en el contexto.
+    const clasificacion = 'Cliente VIP';
+    return { clasificacion: clasificacion };
+  }
+  if (nodo.tipo === 'agente') {
+    // Bucle ReAct simplificado: reflexiona, decide si usa herramienta, responde.
+    return ejecutarAgente(nodo, contexto);
+  }
+  if (nodo.tipo === 'salida') {
+    // Usa datos acumulados en el contexto (p. ej. la clasificación previa).
+    const etiqueta = contexto.clasificacion || 'sin clasificar';
+    const respuesta = 'Respuesta enviada al ' + (contexto.canal || 'canal') +
+                      ' para un ' + etiqueta + '.';
+    return { respuesta: respuesta };
+  }
+  return {};
+}
+
+/* ---------- Nodo Agente: bucle ReAct simplificado ----------
+   Recibe la consulta (del config o del contexto), reflexiona, decide si llama
+   una herramienta permitida, obtiene el resultado y produce una respuesta final.
+   Devuelve { respuesta, pasos, agente_respuesta_herramienta }. */
+function ejecutarAgente(nodo, contexto) {
+  const cfg = nodo.config || {};
+  const permitidas = cfg.herramientas || [];
+  const mensaje = (cfg.consulta && cfg.consulta.trim())
+    ? cfg.consulta.trim()
+    : (contexto.mensaje || '');
+
+  const pasos = [];
+  pasos.push('Reflexiono: analizo la consulta del usuario');
+
+  let resultadoHerramienta = null;
+
+  // Decisión por palabras clave: ¿necesita una herramienta permitida?
+  if (/saldo/i.test(mensaje) && permitidas.indexOf('buscarSaldo') !== -1) {
+    const idMatch = mensaje.match(/\b(\d{2,})\b/);
+    const clienteId = idMatch ? idMatch[1] : (contexto.clienteId || '123');
+    pasos.push('Reflexiono: necesito el saldo, usaré la herramienta buscarSaldo');
+    pasos.push('Llamo buscarSaldo(' + clienteId + ')');
+    resultadoHerramienta = herramientas.buscarSaldo.fn(clienteId);
+    pasos.push('Recibo resultado: $' + resultadoHerramienta.saldo + ' ' + resultadoHerramienta.moneda);
+  } else if (/horario/i.test(mensaje) && permitidas.indexOf('horarioAtencion') !== -1) {
+    pasos.push('Reflexiono: consulta de horario, usaré horarioAtencion');
+    pasos.push('Llamo horarioAtencion()');
+    resultadoHerramienta = herramientas.horarioAtencion.fn();
+    pasos.push('Recibo resultado: ' + resultadoHerramienta.horario);
+  } else {
+    pasos.push('Reflexiono: puedo responder sin herramientas');
+  }
+
+  // Respuesta final (segunda reflexión: ya tengo el resultado).
+  let respuesta;
+  if (resultadoHerramienta && resultadoHerramienta.saldo != null) {
+    respuesta = 'El saldo del cliente ' + resultadoHerramienta.clienteId +
+                ' es $' + resultadoHerramienta.saldo + ' ' + resultadoHerramienta.moneda + '.';
+  } else if (resultadoHerramienta && resultadoHerramienta.horario) {
+    respuesta = 'Nuestro horario de atención es: ' + resultadoHerramienta.horario + '.';
+  } else {
+    respuesta = 'He recibido tu consulta y la atenderé enseguida.';
+  }
+  pasos.push('Respondo: ' + respuesta);
+
+  return { respuesta: respuesta, pasos: pasos, agente_respuesta_herramienta: resultadoHerramienta };
+}
+
+/* ---------- Ejecuta el flujo: recorre los nodos pasando el contexto ---------- */
+function ejecutarFlujo() {
+  $consola.textContent = '';
+  agregarLog('log-paso', 'Iniciando flujo: ' + FLUJO.nombre);
+  console.log('=== Ejecutando flujo:', FLUJO.nombre, '===');
+
+  // Contexto = memoria compartida entre nodos.
+  let contexto = {};
+
+  FLUJO.nodos.forEach((nodo, i) => {
+    const cabecera = 'Paso ' + (i + 1) + '/' + FLUJO.nodos.length + ' → [' +
+                     (ETIQUETA_TIPO[nodo.tipo] || nodo.tipo) + '] ' + nodo.nombre;
+    agregarLog('log-linea', cabecera);
+
+    const salida = ejecutarNodo(nodo, contexto);
+
+    // Si es un nodo Agente, muestra su razonamiento (pasos ReAct).
+    if (salida.pasos && salida.pasos.length) {
+      salida.pasos.forEach(p => agregarLog('log-agente', '   🤖 ' + p));
+    }
+
+    // Acumula la salida del nodo en el contexto (memoria).
+    Object.assign(contexto, salida);
+
+    agregarLog('log-ctx', '   contexto: ' + JSON.stringify(contexto));
+    console.log(cabecera, '| salida:', salida, '| contexto:', contexto);
+  });
+
+  agregarLog('log-ok', 'Flujo completado. Contexto final: ' + JSON.stringify(contexto));
+  console.log('=== Flujo completado. Contexto final:', contexto, '===');
+}
+
+function agregarLog(clase, texto) {
+  const vacio = $consola.querySelector('.consola__vacio');
+  if (vacio) vacio.remove();
+  const linea = document.createElement('div');
+  linea.className = 'log-linea ' + clase;
+  linea.textContent = texto;
+  $consola.appendChild(linea);
+  $consola.scrollTop = $consola.scrollHeight;
+}
+
+$ejecutar.addEventListener('click', ejecutarFlujo);
+$add.addEventListener('click', anadirNodo);
+$export.addEventListener('click', exportarFlujo);
+$import.addEventListener('click', () => $file.click());
+$file.addEventListener('change', (e) => {
+  const archivo = e.target.files && e.target.files[0];
+  if (archivo) importarFlujoDesdeArchivo(archivo);
+  $file.value = ''; // permite reimportar el mismo archivo
+});
+
+/* ---------- Arranque ---------- */
+renderNodos();
+seleccionarNodo(FLUJO.nodos[0].id); // muestra el primer nodo del flujo cargado
+
+// Modos para capturas:
+//  ?demo=1  -> ejecuta el flujo al cargar.
+//  ?cap=1   -> selecciona el nodo Agente (si existe) y ejecuta.
+//  ?reset=1 -> ignora localStorage y parte del flujo por defecto (para pruebas limpias).
+const _p = new URLSearchParams(location.search);
+if (_p.get('reset') === '1') {
+  try { localStorage.removeItem(CLAVE_FLUJO); } catch (e) {}
+  FLUJO = flujoPorDefecto();
+  renderNodos();
+  seleccionarNodo(FLUJO.nodos[0].id);
+}
+if (_p.get('importdemo') === '1') {
+  // Prueba de importación: aplica un flujo JSON distinto por el mismo código de importación.
+  const flujoImportado = {
+    nombre: 'Flujo importado de ejemplo',
+    nodos: [
+      { id: 'x', tipo: 'entrada',    nombre: 'Pedido entrante',   descripcion: 'Llega un pedido de la tienda.', config: { canal: 'whatsapp' } },
+      { id: 'x', tipo: 'clasificar', nombre: 'Evaluar prioridad', descripcion: 'Determina la prioridad del pedido.', config: {} },
+      { id: 'x', tipo: 'agente',     nombre: 'Resolver con IA',   descripcion: 'Atiende el pedido usando herramientas.', config: { systemPrompt: 'Ayuda con pedidos.', herramientas: ['horarioAtencion'], consulta: '' } },
+      { id: 'x', tipo: 'salida',     nombre: 'Confirmar pedido',  descripcion: 'Envía confirmación al cliente.', config: {} }
+    ]
+  };
+  aplicarFlujoImportado(flujoImportado, false);
+}
+if (_p.get('persistencia') === 'add') {
+  // Prueba de persistencia: añade un nodo y lo guarda de inmediato (sin debounce).
+  anadirNodo();
+  try { localStorage.setItem(CLAVE_FLUJO, JSON.stringify(FLUJO)); } catch (e) {}
+}
+if (_p.get('cap') === '1') {
+  const ag = FLUJO.nodos.find(n => n.tipo === 'agente');
+  if (ag) seleccionarNodo(ag.id);
+  ejecutarFlujo();
+} else if (_p.get('demo') === '1') {
+  ejecutarFlujo();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+_edge_profile
+_edge_profile_test
+node_modules
+.git
+.env

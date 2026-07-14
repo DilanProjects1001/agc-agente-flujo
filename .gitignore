@@ -1,0 +1,17 @@
+# Dependencias
+node_modules/
+
+# Perfil aislado del navegador para capturas (no versionar)
+_edge_profile/
+_edge_profile_test/
+
+# Artefactos de wrangler / Cloudflare
+.wrangler/
+
+# Entorno / secretos
+.env
+.env.local
+
+# Sistema
+Thumbs.db
+.DS_Store
